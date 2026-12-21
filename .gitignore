@@ -6,3 +6,5 @@ node_modules/
 __pycache__/
 *.sqlite3*
 plants_*dataset.csv
+
+/recall_training/

@@ -21,7 +21,7 @@
     <script src="/js/account.js" defer></script>
     <script src="/js/storefront.js" defer></script>
     <% const isSearch = currentPath === "/ai-model-search"; %>
-  <% if (isSearch) { %><script src="/js/search.js" defer></script><% } %>
+  <% if (isSearch) { %><script src="/js/plant-image.js" defer></script><script src="/js/search.js" defer></script><% } %>
   </head>
   <body class="<%= isSearch ? (query ? 'search-active' : 'search-landing') : '' %>">
     <%- include("../include/navbar.ejs") %>

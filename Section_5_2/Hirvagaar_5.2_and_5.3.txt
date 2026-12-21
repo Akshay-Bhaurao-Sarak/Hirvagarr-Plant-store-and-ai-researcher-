@@ -1,0 +1,363 @@
+The figures and tables below describe the Hierarchical Persistent Memory System (100) and its 109-turn benchmark evaluation (12 multi-hop probes per configuration; 5,418 records across CSV, SQLite, and workbook sources; warmed Qwen3 8B (Q4_K_M) on a 16 GB Apple M4 computer). 
+
+FIG. 1 shows the overall block diagram of the system (100), connecting the external Python/SQLite memory pipeline to the frozen language model (140). 
+
+FIG. 2 compares prompt token count, query latency, and episodic fact retention across Experiment-1, Experiment-2, and Experiment-3. 
+
+FIG. 3 shows the compression-interval trade-off (Experiment-4: 3, 5, and 10 turns) and the separated peak RAM usage of the Python pipeline (100) and the Ollama model runner (140). 
+
+Table 5.2A — System Components and Assembly (Refers to FIG. 1) 
+
+Numeral 
+
+Component 
+
+What It Does (Improved Function) 
+
+Where It Sits in the System 
+
+100 
+
+Memory Management System 
+
+Organizes memory outside the model so 140 needs no retraining or weight updates 
+
+External Python/SQLite layer around 140 
+
+102 
+
+Query Ingress 
+
+Receives the user query, session ID, and metadata filters, and cleans entity names 
+
+Entry point of system 100 
+
+104 
+
+Routing Controller 
+
+Chooses which memory tiers to read, enforces token limits, and handles fallbacks 
+
+Control layer linking 102, tiers 110–130, and 106 
+
+106 
+
+Context Assembler 
+
+Combines Hot, Warm, and Cold outputs into one compact prompt (~235.7 tokens; 88.5% fewer than flat context) 
+
+Input stage immediately before 140 
+
+110 
+
+Hot Memory Tier 
+
+Keeps the most recent turns word-for-word in a sliding window for immediate context 
+
+Active in-memory session buffer 
+
+120 
+
+Warm Memory Tier 
+
+Holds short, structured key-value summaries of older turns to prevent context loss 
+
+Session state store updated after active turns 
+
+122 
+
+State Compressor 
+
+Deterministically turns raw dialogue turns into key-value states (selected interval: every 3 turns) 
+
+Sub-module inside Warm Memory Tier 120 
+
+130 
+
+Cold Memory Tier 
+
+Provides fast metadata-based lookup over long-term records (100% recall@5) 
+
+Persistent indexed storage layer 
+
+132 
+
+Metadata Index 
+
+Routes queries directly by tags/keys instead of scanning every record 
+
+Search/index layer inside Cold Memory Tier 130 
+
+134 
+
+Knowledge Store 
+
+Stores all 5,418 botanical and environmental records across CSV, SQLite, and workbook files 
+
+Backing database for 132 
+
+140 
+
+Frozen Quantized LLM 
+
+Generates answers using Qwen3 8B (Q4_K_M) warmed up before timing; weights remain frozen 
+
+Local Ollama runtime (5,912.0–7,126.0 MB peak) 
+
+150 
+
+Response & Post-Turn Hook 
+
+Returns the generated answer and triggers compression (122) to update 110 and 120 
+
+Output stage feeding back into 110 and 120 
+
+ 
+
+How the System Operates (Refers to FIG. 1) 
+
+Referring to FIG. 1, a user request enters the system (100) at the query ingress (102), which normalizes entity terms and forwards the request to the routing controller (104). The routing controller (104) pulls recent turns from the hot memory tier (110), compressed session states from the warm memory tier (120), and matching domain records from the cold memory tier (130) using the metadata index (132) over the knowledge store (134). The context assembler (106) merges these slices into a compact prompt and sends it to the frozen quantized LLM (140). Once 140 generates a response, the post-turn hook (150) returns the output to the user and invokes the state compressor (122) to update 110 and 120 for future turns. 
+
+Table 5.2B — 109-Turn Benchmark Results (Refers to FIG. 2) 
+
+Configuration 
+
+Avg. Tokens / Query 
+
+Query Latency 
+
+Episodic Retention 
+
+Cold Recall@5 
+
+Python RAM Peak (100) 
+
+Ollama RAM Peak (140) 
+
+Combined Peak 
+
+Exp-1: Flat Context (Baseline) 
+
+2,050.0 
+
+3,210.1 ms 
+
+8.3% 
+
+N/A 
+
+73.7 MB 
+
+6,673.2 MB 
+
+6,746.9 MB 
+
+Exp-2: Hot + Warm 
+
+235.7 (-88.5%) 
+
+2,018.1 ms 
+
+97.9% (47/48 fields; 11/12 probes exact) 
+
+N/A 
+
+63.3 MB 
+
+7,126.0 MB 
+
+7,189.3 MB 
+
+Exp-3: Hot + Warm + Cold (Proposed) 
+
+235.7 (-88.5%) 
+
+1,805.4 ms 
+
+97.9% (47/48 fields; 11/12 probes exact) 
+
+100% 
+
+67.3 MB 
+
+7,126.0 MB 
+
+7,193.4 MB 
+
+ 
+
+Key Observations (FIG. 2 & Table 5.2B): 
+
+Exp-1 (Flat Context) sends the full uncondensed history (2,050.0 tokens/query), leading to the slowest response (3,210.1 ms/query) and heavy context loss (8.3% retention). 
+
+Exp-2 (Hot + Warm) cuts prompt size by 88.5% (down to 235.7 tokens/query), speeds up responses to 2,018.1 ms/query, and preserves 97.9% of episodic facts. 
+
+Exp-3 (Hot + Warm + Cold) keeps the same 88.5% token savings and 97.9% retention, lowers latency further to 1,805.4 ms/query, and retrieves the right Cold-tier records at 100% recall@5. 
+
+Table 5.2C — Compression Interval Optimization (Refers to FIG. 3) 
+
+Compression Interval (122) 
+
+Avg. Tokens / Query 
+
+Episodic Retention 
+
+Query Latency 
+
+Status 
+
+Every 3 turns 
+
+235.7 
+
+97.9% 
+
+1,799.0 ms 
+
+Selected (lowest tokens & latency) 
+
+Every 5 turns 
+
+242.7 
+
+97.9% 
+
+1,842.1 ms 
+
+Evaluated 
+
+Every 10 turns 
+
+250.4 
+
+97.9% 
+
+2,074.7 ms 
+
+Evaluated 
+
+ 
+
+Key Observations (FIG. 3 & Table 5.2C): 
+
+Testing compression intervals of 3, 5, and 10 turns (without Cold-tier pruning) shows that compressing every 3 turns produces the smallest prompt (235.7 tokens/query) and fastest latency (1,799.0 ms/query) at the same 97.9% retention. 
+
+Separate RAM tracking confirms the external Python pipeline (100) uses only 63.3–73.7 MB at peak, while total system RAM is dominated by the Ollama model runner (140) at 6,673.2–7,126.0 MB. Therefore, the invention demonstrates 88.5% prompt token reduction, lower query latency, bounded external pipeline memory, and reliable indexed retrieval—not a reduction in total system RAM. 
+
+ 
+
+ 
+
+5.3 Testing and trials information of the invention.  
+
+All testing and trials were conducted on the Hierarchical Persistent Memory System (100) executing alongside a frozen quantized language model (Qwen3 8B, Q4_K_M) via Ollama on a 16 GB Apple M4 computer. Prior to timing, the model runner (140) was warmed up to remove cold-start spikes. 
+
+The controlled evaluation harness consisted of a 109-turn multi-session conversation benchmark containing 12 multi-hop probes (48 target episodic fields total) paired with a structured 5,418-row botanical and environmental knowledge store (134) across CSV, SQLite, and workbook formats. Peak memory was tracked separately for the external Python pipeline (100) and the Ollama model runner (140) so that external memory efficiency is not conflated with fixed model weight memory. 
+
+Trial 1 — Baseline Configuration (Exp-1: Flat Context) 
+
+Method Tested: Standard uncondensed conversational history passed directly into the prompt window of 140 without Warm-tier compression (120) or Cold-tier metadata indexing (130). 
+
+Observed Results: 
+
+Average prompt size: 2,050.0 tokens/query 
+
+Average query latency: 3,210.1 ms/query 
+
+Episodic fact retention: 8.3% 
+
+Cold-tier recall@5: N/A 
+
+Peak RAM: 73.7 MB (Python pipeline 100), 6,673.2 MB (Ollama runner 140), 6,746.9 MB (combined) 
+
+Analysis: This baseline failed to meet the retention objective (>50%) because uncondensed history saturates the prompt budget and drops earlier episodic facts across a 109-turn horizon. 
+
+Trial 2 — Two-Tier Configuration (Exp-2: Hot + Warm) 
+
+Method Tested: Enabled the sliding-window Hot Memory Tier (110) together with the deterministic rule-based Warm Memory Tier (120) and State Compressor (122), without enabling Cold-tier indexed lookup (130). 
+
+Observed Results: 
+
+Average prompt size: 235.7 tokens/query (88.5% reduction vs. Trial 1) 
+
+Average query latency: 2,018.1 ms/query (37.1% faster vs. Trial 1) 
+
+Episodic fact retention: 97.9% (47/48 fields retained; 11/12 multi-hop probes exact) 
+
+Cold-tier recall@5: N/A 
+
+Peak RAM: 63.3 MB (Python pipeline 100), 7,126.0 MB (Ollama runner 140), 7,189.3 MB (combined) 
+
+Analysis: Even as an intermediate alternative without Cold-tier routing, Exp-2 exceeded 97% retention and cut prompt tokens by 88.5%, confirming that state compression (122) alone satisfies the long-horizon dialogue retention objective. 
+
+Trial 3 — Full Three-Tier Proposed System (Exp-3: Hot + Warm + Cold) 
+
+Method Tested: Full architecture (100) integrating Hot (110), Warm (120), and the metadata-indexed Cold Memory Tier (130) (132 + 134) over all 5,418 domain records. 
+
+Observed Results: 
+
+Average prompt size: 235.7 tokens/query (88.5% reduction vs. Trial 1) 
+
+Average query latency: 1,805.4 ms/query (43.8% faster vs. Trial 1) 
+
+Episodic fact retention: 97.9% (47/48 fields retained; 11/12 multi-hop probes exact) 
+
+Cold-tier recall@5: 100% 
+
+Peak RAM: 67.3 MB (Python pipeline 100), 7,126.0 MB (Ollama runner 140), 7,193.4 MB (combined) 
+
+Analysis: Adding metadata-indexed Cold-tier retrieval (130) preserved the 88.5% token savings and 97.9% retention while reducing latency by an additional 212.7 ms/query compared to Exp-2 and achieving 100% record recall@5. 
+
+Trial 4 — Compression-Interval Variation Sweep (Exp-4: Alternative Process Parameters) 
+
+Three alternative compression intervals for the State Compressor (122) were tested across the same 109-turn harness (without Cold-tier pruning) to determine the optimal operating condition. All three alternative configurations achieved well above 50% of the invention's target performance: 
+
+Alternative Process Parameter (122) 
+
+Avg. Tokens / Query 
+
+Episodic Retention 
+
+Avg. Query Latency 
+
+Comparative Outcome 
+
+Interval A: Every 3 turns 
+
+235.7 
+
+97.9% 
+
+1,799.0 ms 
+
+Optimal / Selected (lowest tokens & latency) 
+
+Interval B: Every 5 turns 
+
+242.7 
+
+97.9% 
+
+1,842.1 ms 
+
+Viable alternative (+7.0 tokens, +43.1 ms vs. 3-turn) 
+
+Interval C: Every 10 turns 
+
+250.4 
+
+97.9% 
+
+2,074.7 ms 
+
+Viable alternative (+14.7 tokens, +275.7 ms vs. 3-turn) 
+
+Analysis: Compressing every 5 or 10 turns did not yield the lowest latency, yet both alternatives retained 97.9% of episodic facts and kept prompt sizes under 251 tokens/query (over 87.7% token reduction compared to Exp-1). Interval A (every 3 turns) was selected as the preferred embodiment because it achieved the lowest prompt token count (235.7) and fastest query latency (1,799.0 ms). 
+
+Summary of Verified Trial Findings 
+
+Token & Latency Efficiency: Across all proposed and alternative multi-tier configurations (Exp-2, Exp-3, and Exp-4), prompt tokens remained between 235.7 and 250.4 tokens/query (vs. 2,050.0 baseline) and query latency dropped from 3,210.1 ms down to 1,799.0–2,074.7 ms. 
+
+Bounded External Pipeline Memory: Separate measurement confirmed that the Python memory orchestration layer (100) operated strictly within 63.2–73.7 MB peak RAM across all trials, while combined RAM (5,975.2–7,193.4 MB) was dominated by the frozen Ollama model runner (140). 
+
+Support for Objectives: Every hierarchical configuration (Exp-2, Exp-3, and all three Exp-4 intervals) achieved 97.9% episodic retention, demonstrating reproducible long-horizon memory preservation without fine-tuning or modifying model weights

@@ -3,14 +3,7 @@
   const input = form.elements.q;
   const results = document.getElementById("search-results");
   const backButton = document.querySelector(".search-back");
-  const sessionKey = "hirvagaar-memory-session";
-  let sessionId = localStorage.getItem(sessionKey);
-  if (!sessionId) {
-    sessionId = crypto.randomUUID ? crypto.randomUUID() : `session-${Date.now()}-${Math.random().toString(36).slice(2)}`;
-    localStorage.setItem(sessionKey, sessionId);
-  }
   let pending;
-  let motion;
 
   const make = (tag, className, text) => {
     const node = document.createElement(tag);
@@ -44,33 +37,40 @@
 
   function addPlantCard(parent, plant) {
     if (!plant) return;
-    const card = make("article", "plant-result");
+    const card = make("article", "plant-result plant-record");
     const identity = make("div", "plant-identity");
     const details = make("div", "plant-notes");
     identity.append(make("h2", "", plant.name || "Plant details"));
-    const image = imageUrl(plant.wikimedia_thumb_url) || imageUrl(plant.shop_product?.image);
-    if (image) {
-      const img = make("img"); img.src = image; img.alt = plant.name || "Plant"; img.loading = "lazy";
-      identity.append(img);
-      const source = httpsUrl(plant.wikimedia_page_url);
-      if (source) {
-        const credit = make("p", "image-credit");
-        const link = make("a", "", plant.wikimedia_credit || "Image source and license");
-        link.href = source; link.target = "_blank"; link.rel = "noopener noreferrer";
-        credit.append(link);
-        if (plant.wikimedia_license) credit.append(document.createTextNode(` · ${plant.wikimedia_license}`));
-        identity.append(credit);
+    showPlantGallery(identity, plant, make, imageUrl, httpsUrl);
+    if (plant.overview) {
+      const overview = make("div", "catalog-overview");
+      for (const [heading, content] of Object.entries(plant.overview)) {
+        const section = make("section");
+        section.append(make("h3", "", heading), make("p", "", content));
+        overview.append(section);
       }
+      details.append(overview);
     }
-    const type = [plant.entity_kind, plant.category, plant.group_name].filter(value => value && value !== "Unknown");
-    if (type.length) details.append(make("p", "plant-category", type.join(" · ")));
-    if (plant.description) details.append(make("p", "", plant.description));
+    const raw = make("details", "catalog-records");
+    raw.append(make("summary", "", "Full plant records and sources"));
+    if (plant.catalog?.source) raw.append(make("p", "", plant.catalog.source));
+    const type = [...new Set([plant.category, plant.entity_kind, plant.group_name].filter(value => value && value !== "Unknown"))];
+    if (type.length) raw.append(make("p", "plant-category", type.join(" · ")));
+    if (plant.description) raw.append(make("p", "", plant.description));
     const facts = [
-      ["Suitable soil", plant.soil && plant.soil.toLowerCase() !== "unknown" ? plant.soil : plant.qwen_suitable_soil, !plant.soil || plant.soil.toLowerCase() === "unknown"],
+      ["Record ID", plant.record_id],
+      ["Local names", plant.local_names],
+      ["Suitable soil", plant.soil],
+      ["Growing season", plant.growing_season],
+      ["Height", plant.height],
+      ["Soil pH", plant.soil_ph_class],
+      ["Fruiting", plant.is_fruiting, true],
+      ["Suitable soil", plant.qwen_suitable_soil, true],
       ["Growing season", plant.qwen_growing_season, true],
       ["Height", plant.qwen_height_estimate, true],
       ["Soil pH", plant.qwen_soil_ph_class, true],
-      ["Watering", plant.watering, false],
+      ["Model-inferred fields", plant.inferred_fields?.replace(/[\[\]"]/g, "").replaceAll("_", " ")],
+      ["Watering", plant.watering, true],
       ["Region", plant.region, false],
     ].filter(([, value]) => value && value !== "Unknown");
     if (facts.length) {
@@ -79,32 +79,34 @@
         list.append(make("dt", "", label + (estimated ? " · estimate" : "")));
         list.append(make("dd", "", value));
       }
-      details.append(list);
+      raw.append(list);
     }
-    addProductDetails(details, plant.shop_product);
+    for (const [source, rows] of Object.entries(plant.sections || {})) {
+      const section = make("details", "plant-source");
+      section.open = rows.length < 10 && !["Workbook photographs", "Wikimedia Commons", "Image credits"].includes(source);
+      section.append(make("summary", "", source + (rows.length > 1 ? " (" + rows.length + ")" : "")));
+      for (const row of rows) {
+        const list = make("dl");
+        for (const [label, value] of Object.entries(row)) {
+          const title = label === "Herbal properties" ? "Traditional uses · unverified" : label;
+          const dd = make("dd");
+          const href = httpsUrl(value);
+          if (href) {
+            const link = make("a", "", title);
+            link.href = href;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            dd.append(link);
+          } else dd.textContent = value;
+          list.append(make("dt", "", title), dd);
+        }
+        section.append(list);
+      }
+      raw.append(section);
+    }
+    if (raw.childElementCount > 1) details.append(raw);
     card.append(identity, details);
     parent.append(card);
-  }
-
-  function addProductDetails(parent, product) {
-    if (!product?.slug) return;
-    const box = make("section", "shop-product-details");
-    box.append(make("h3", "", "Shop product"));
-    if (product.tagline) box.append(make("p", "", product.tagline));
-    if (product.description) box.append(make("p", "", product.description));
-    const facts = [
-      ["Price", product.price != null ? `₹${Number(product.price).toLocaleString("en-IN")}` : ""],
-      ["Watering", product.watering],
-      ["Pot suitability", product.potSuitability],
-      ["Care note", product.careNote],
-    ].filter(([, value]) => value);
-    if (facts.length) {
-      const list = make("dl");
-      for (const [label, value] of facts) { list.append(make("dt", "", label)); list.append(make("dd", "", value)); }
-      box.append(list);
-    }
-    addProductLink(box, product);
-    parent.append(box);
   }
 
   function addShopProduct(parent, product) {
@@ -112,13 +114,18 @@
     const card = make("article", "plant-result shop-product-result");
     const identity = make("div", "plant-identity");
     const details = make("div", "plant-notes");
-    identity.append(make("h2", "", product.name || "Shop product"));
+    identity.append(make("p", "plant-category", "Shop product"), make("h2", "", product.name || "Shop product"));
     const image = imageUrl(product.image);
-    if (image) { const img = make("img"); img.src = image; img.alt = product.name || "Plant"; img.loading = "lazy"; identity.append(img); }
+    if (image) { const img = make("img"); img.src = image; img.alt = product.name || "Plant"; img.loading = "lazy"; img.onerror = () => img.remove(); identity.append(img); }
     if (product.tagline) details.append(make("p", "", product.tagline));
     if (product.price != null) details.append(make("p", "product-price", `₹${Number(product.price).toLocaleString("en-IN")}`));
     if (product.description) details.append(make("p", "", product.description));
-    for (const [label, value] of [["Watering", product.watering], ["Pot suitability", product.potSuitability], ["Care note", product.careNote]]) {
+    for (const [label, value] of [["Product ID", product.sourceId], ["Category", product.category],
+      ["Collections", product.categories?.join(", ")], ["Badge", product.badge],
+      ["Benefits", product.benefits?.join(" · ")],
+      ["Store pickup", product.storePickup == null ? "" : product.storePickup ? "Available" : "Unavailable"],
+      ["Edible (catalog flag)", product.edible == null ? "" : product.edible ? "Yes" : "No"],
+      ["Watering", product.watering], ["Pot suitability", product.potSuitability], ["Care note", product.careNote]]) {
       if (value) details.append(make("p", "", `${label}: ${value}`));
     }
     addProductLink(details, product);
@@ -127,11 +134,43 @@
   }
 
   function render(payload) {
-    results.replaceChildren();
-    addAnswer(results, payload.answer || "The model returned no answer.");
-    addPlantCard(results, payload.plant_card);
-    const embeddedSlug = payload.plant_card?.shop_product?.slug;
-    if (payload.shop_product?.slug !== embeddedSlug) addShopProduct(results, payload.shop_product);
+    const cards = [payload.plant_card, ...(payload.additional_cards || [])].filter(Boolean);
+    for (const card of cards) addPlantCard(results, card);
+    const answer = make("div", "answer-slot");
+    results.append(answer);
+    if (!payload.plant_card?.overview) addAnswer(answer, payload.answer);
+    if (payload.memory?.recall_tier) {
+      const panel = make("div", "recall-feedback");
+      panel.setAttribute("aria-live", "polite");
+      const message = make("span", "", "Did I recall the right plant?");
+      panel.append(message);
+      for (const helpful of [true, false]) {
+        const button = make("button", "", helpful ? "Yes" : "No");
+        button.type = "button";
+        button.onclick = async () => {
+          const controls = panel.querySelectorAll("button");
+          controls.forEach(b => b.disabled = true);
+          try {
+            const response = await fetch("/api/memory/feedback", {
+              method: "POST", headers: { "content-type": "application/json" },
+              body: JSON.stringify({ turn: payload.memory.turn, helpful }),
+            });
+            if (!response.ok) throw new Error();
+            panel.replaceChildren(make("span", "", helpful ? "Feedback saved." : "Feedback saved. Enter the plant name to correct the search."));
+          } catch {
+            message.textContent = "Could not save feedback.";
+            controls.forEach(b => b.disabled = false);
+          }
+        };
+        panel.append(button);
+      }
+      results.append(panel);
+    }
+    const products = new Map();
+    for (const product of [...cards.map(card => card.shop_product), payload.shop_product]) {
+      if (product?.slug) products.set(product.slug, product);
+    }
+    for (const product of products.values()) addShopProduct(results, product);
   }
 
   backButton.addEventListener("click", () => {
@@ -140,41 +179,31 @@
   });
 
   async function display(url, push = true) {
-    pending?.abort(); motion?.cancel();
+    pending?.abort();
     const query = url.searchParams.get("q")?.trim() || "";
-    const opening = document.body.classList.contains("search-landing");
-    const start = form.getBoundingClientRect().top;
     if (push && url.href !== location.href) history.pushState(null, "", url);
     input.value = query; input.blur();
     document.body.classList.toggle("search-landing", !query);
     document.body.classList.toggle("search-active", !!query);
     window.scrollTo({ top: 0, behavior: "instant" }); results.replaceChildren();
     if (!query) return;
-    if (opening && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-      const offset = start - form.getBoundingClientRect().top;
-      motion = form.animate([{ transform: `translateY(${offset}px)` }, { transform: "none" }], { duration: 400, easing: "cubic-bezier(.2,.75,.2,1)" });
-    }
     const request = pending = new AbortController();
-    results.setAttribute("aria-busy", "true"); results.textContent = "Asking the plant assistant…";
+    const options = {
+      method: "POST", headers: { "content-type": "application/json" }, signal: request.signal,
+      body: JSON.stringify({ question: query }),
+    };
     try {
-      const response = await fetch("/api/chat", {
-        method: "POST", headers: { "content-type": "application/json" }, signal: request.signal,
-        body: JSON.stringify({ question: query, session_id: sessionId }),
-      });
+      const response = await fetch("/api/chat", options);
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.error || "The plant assistant could not answer.");
-      if (opening && motion) await motion.finished.catch(() => {});
-      if (!request.signal.aborted) render(payload);
+      if (request.signal.aborted) return;
+      render(payload);
     } catch (error) {
       if (!request.signal.aborted) {
-        const alert = document.createElement("p");
-        alert.className = "search-error";
+        const alert = make("p", "search-error", error.message || "Search unavailable. Please try again.");
         alert.setAttribute("role", "alert");
-        alert.textContent = error.message || "Search unavailable. Please try again.";
-        results.replaceChildren(alert);
+        results.append(alert);
       }
-    } finally {
-      if (!request.signal.aborted) results.removeAttribute("aria-busy");
     }
   }
 

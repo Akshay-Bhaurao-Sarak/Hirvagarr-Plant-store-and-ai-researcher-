@@ -12,6 +12,10 @@ const schema = new mongoose.Schema({
     passwordHash: { type: String, required: true, select: false },
     session: { type: String, index: true, select: false },
     expires: Date,
+    devices: {
+        type: [new mongoose.Schema({ digest: String, expires: Date }, { _id: false })],
+        select: false, default: undefined,
+    },
     role: { type: String, enum: ["customer", "staff", "admin"], default: "customer" },
     sms: Boolean,
     whatsapp: Boolean,
@@ -22,6 +26,7 @@ const schema = new mongoose.Schema({
     reports: [{ issue: String, details: String, created: Date, resolved: Boolean }],
 }, { timestamps: true, optimisticConcurrency: true });
 
+schema.index({ "devices.digest": 1 });
 schema.virtual("isStaff").get(function () {
     return ["staff", "admin"].includes(this.role);
 });

@@ -1,17 +1,18 @@
 """Persistent Hot/Warm/Cold memory for the local botanical assistant."""
 import csv
-import json
 import re
 import sqlite3
 from contextlib import closing
 from pathlib import Path
 
+from conversation_memory import ConversationMemory, SCHEMA
 
-class HierarchicalMemory:
-    HOT_TURNS = 6
+
+class HierarchicalMemory(ConversationMemory):
     STOP = {"about", "after", "again", "also", "and", "are", "can", "could", "for", "from", "give", "have", "help", "how", "into", "its", "make", "more", "please", "that", "the", "their", "them", "there", "this", "with", "what", "when", "where", "which", "who", "will", "would", "your"}
 
-    def __init__(self, db_path, csv_path, enriched_path=None):
+    def __init__(self, db_path, csv_path, enriched_path=None, *, encoder=None):
+        self.encoder = encoder
         self.db_path = Path(db_path)
         self.csv_path = Path(csv_path)
         self.enriched_path = Path(enriched_path) if enriched_path else self.csv_path.with_name("ultimate_plant_data_enriched.csv")
@@ -53,6 +54,7 @@ class HierarchicalMemory:
                 );
                 CREATE INDEX IF NOT EXISTS cold_name ON cold_records(name);
             """)
+            db.executescript(SCHEMA)
             columns = {row[1] for row in db.execute("PRAGMA table_info(cold_records)")}
             if "group_name" not in columns:
                 db.execute("ALTER TABLE cold_records ADD COLUMN group_name TEXT")
@@ -190,34 +192,3 @@ class HierarchicalMemory:
     def _normalize_plant_name(value):
         value = re.sub(r"\b(?:wild|tree|plant|scrub|rainforest|ornamental|herbal)\b", " ", str(value).casefold())
         return " ".join(re.findall(r"[a-z0-9]+", value))
-
-    def session_context(self, session_id):
-        with closing(self._connect()) as db, db:
-            hot = [dict(row) for row in db.execute(
-                "SELECT turn_no,question,answer FROM hot_turns WHERE session_id=? ORDER BY turn_no", (session_id,))]
-            warm = [json.loads(row[0]) for row in db.execute(
-                "SELECT state_json FROM warm_states WHERE session_id=? ORDER BY turn_no DESC LIMIT 12", (session_id,))]
-        warm.reverse()
-        return {"hot_recent_turns": hot, "warm_compressed_states": warm}
-
-    def save_turn(self, session_id, question, answer):
-        with closing(self._connect()) as db, db:
-            turn_no = db.execute("""SELECT coalesce(max(turn_no),0)+1 FROM (
-                SELECT turn_no FROM hot_turns WHERE session_id=? UNION ALL
-                SELECT turn_no FROM warm_states WHERE session_id=?)""", (session_id, session_id)).fetchone()[0]
-            db.execute("INSERT INTO hot_turns VALUES (?,?,?,?)", (session_id, turn_no, question, answer))
-            boundary = turn_no - self.HOT_TURNS
-            old = db.execute("SELECT turn_no,question,answer FROM hot_turns WHERE session_id=? AND turn_no<=? ORDER BY turn_no", (session_id, boundary)).fetchall()
-            for row in old:
-                q = row["question"]
-                state = {
-                    "turn": row["turn_no"],
-                    "species_or_topic": [t for t in self._tokens(q) if t not in self.STOP][:8],
-                    "stress_or_condition": [t for t in self._tokens(q) if t in {"yellowing", "wilting", "drought", "pest", "disease", "stress", "dry", "flood"}],
-                    "prior_action": [t for t in self._tokens(q) if t in {"water", "watered", "prune", "pruned", "plant", "treated", "inspect", "inspected"}],
-                    "question_summary": q[:240],
-                    "answer_summary": row["answer"][:240],
-                }
-                db.execute("INSERT OR REPLACE INTO warm_states VALUES (?,?,?)", (session_id, row["turn_no"], json.dumps(state, ensure_ascii=False)))
-                db.execute("DELETE FROM hot_turns WHERE session_id=? AND turn_no=?", (session_id, row["turn_no"]))
-            return turn_no

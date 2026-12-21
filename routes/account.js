@@ -18,7 +18,13 @@ const field = (value, max = 100) => typeof value === "string" ? value.trim().sli
 
 async function identify(req, res, next) {
     const token = req.headers.cookie?.match(/(?:^|;\s*)hirvagaarSession=([a-f0-9]{64})(?:;|$)/)?.[1];
-    res.locals.member = token ? await Account.findOne({ session: digest(token), expires: { $gt: new Date() } }) : null;
+    const session = token && digest(token);
+    const expires = { $gt: new Date() };
+    req.deviceDigest = session;
+    // Continue accepting unexpired cookies issued before multi-device sign-in.
+    res.locals.member = session ? await Account.findOne({ $or: [
+        { session, expires }, { devices: { $elemMatch: { digest: session, expires } } },
+    ] }) : null;
     res.locals.canTrack = Boolean(res.locals.member && req.method === "GET" &&
         await Order.exists(activeDelivery(res.locals.member)));
     res.set("Cache-Control", "private, no-store");
@@ -33,10 +39,16 @@ async function matches(account, password) {
     const result = await passwordHash(password, account?.passwordHash.split(":")[0]);
     return account && crypto.timingSafeEqual(Buffer.from(result), Buffer.from(account.passwordHash));
 }
-async function signIn(account, res) {
+async function signIn(account, res, reset = false) {
     const token = crypto.randomBytes(32).toString("hex");
-    account.session = digest(token);
-    account.expires = new Date(Date.now() + lifetime);
+    const devices = reset ? [] : (account.devices || []).filter(device => device.expires > new Date());
+    if (reset) {
+        account.session = undefined;
+        account.markModified("session");
+        account.expires = undefined;
+    }
+    devices.push({ digest: digest(token), expires: new Date(Date.now() + lifetime) });
+    account.devices = devices.slice(-8);
     await account.save();
     res.cookie("hirvagaarSession", token, { ...cookie, maxAge: lifetime });
 }
@@ -115,14 +127,18 @@ router.post("/:page", async (req, res, next) => {
                 const home = await addressFrom(b);
                 user = new Account({ name, email, addresses: [{ ...home, label: "Home" }], passwordHash: await passwordHash(password) });
             } else {
-                user = await Account.findOne({ email }).select("+passwordHash");
+                user = await Account.findOne({ email }).select("+passwordHash +devices");
                 if (!await matches(user, password)) return fail("Check your email and password.");
             }
             await signIn(user, res);
             return res.redirect(303, "/account/orders");
         }
         case "logout":
-            await Account.updateOne({ _id: member._id }, { $unset: { session: 1, expires: 1 } });
+            await Account.updateOne({ _id: member._id }, {
+                $pull: { devices: { digest: req.deviceDigest } }, $inc: { __v: 1 },
+            });
+            await Account.updateOne({ _id: member._id, session: req.deviceDigest },
+                { $unset: { session: 1, expires: 1 } });
             res.clearCookie("hirvagaarSession", cookie);
             return res.redirect(303, "/home");
         case "location": {
@@ -148,7 +164,7 @@ router.post("/:page", async (req, res, next) => {
                 const current = await Account.findById(member._id).select("+passwordHash");
                 if (!validPassword || !await matches(current, fieldPassword(b.current))) return fail("Check your current password and use 10–128 characters for the new password.");
                 member.passwordHash = await passwordHash(password);
-                await signIn(member, res);
+                await signIn(member, res, true);
                 return res.redirect(303, "/account/profile?saved=1");
             }
             break;

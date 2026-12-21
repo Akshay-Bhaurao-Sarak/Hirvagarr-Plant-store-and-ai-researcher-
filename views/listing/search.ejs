@@ -6,12 +6,23 @@
       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 12H5m7 7-7-7 7-7"/></svg>
     </button>
   </div>
-  <form role="search" action="/ai-model-search" class="plant-query">
-    <svg class="query-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
-    <input type="search" name="q" maxlength="100" value="<%= query %>" aria-label="Plant name or question" placeholder="Ask about a plant" enterkeyhint="search" required>
-    <button type="submit" class="query-submit" aria-label="Search" title="Search">
-      <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20V4m-7 7 7-7 7 7"/></svg>
-    </button>
-  </form>
+  <noscript><% if (preview) { %>
+    <a id="shop-preview" data-query="<%= query %>" href="/listings/<%= encodeURIComponent(preview.slug) %>">Shop <%= preview.name %> · ₹<%= preview.price %></a>
+  <% } %></noscript>
   <div id="search-results" aria-live="polite"></div>
+  <div class="search-composer">
+    <form role="search" action="/ai-model-search" class="plant-query">
+      <svg class="query-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.25"/><path d="m16 16 5 5"/></svg>
+      <input type="text" role="searchbox" inputmode="search" name="q" maxlength="100" value="<%= query %>" aria-label="Plant name or question" placeholder="Ask about a plant" enterkeyhint="search" required>
+      <button type="submit" class="query-submit" aria-label="Search" title="Search">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h16m-7-7 7 7-7 7"/></svg>
+      </button>
+    </form>
+    <div class="search-models" role="group" aria-label="Local AI model">
+      <span title="Plant questions">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2H9l-6 4V6a2 2 0 0 1 2-2Z"/><path d="M8 9h8M8 13h5"/></svg>
+        <bdi><%= chatModel %></bdi>
+      </span>
+    </div>
+  </div>
 </section>

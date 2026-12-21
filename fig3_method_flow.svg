@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 650" role="img" aria-labelledby="title desc">
+<title id="title">Figure 3. Method for context-aware plant assistant response</title><desc id="desc">Flow from query receipt through memory retrieval, indexed botanical lookup, prompt composition, inference, response, persistence and compression.</desc>
+<defs><marker id="arrow" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto"><path d="M0 0L9 3 0 6Z" fill="#263d35"/></marker></defs>
+<rect width="1000" height="650" fill="#fff"/><text x="500" y="40" text-anchor="middle" font-family="Arial" font-size="23" font-weight="bold">FIG. 3 — Context-aware response method</text>
+<g font-family="Arial" fill="#18352c" stroke="#263d35" stroke-width="2">
+<rect x="300" y="70" width="400" height="60" rx="12" fill="#e4f3eb"/><text x="500" y="96" text-anchor="middle" font-size="16" stroke="none">Receive query and session identifier</text><text x="500" y="119" text-anchor="middle" font-size="17" font-weight="bold" stroke="none">(310)</text>
+<rect x="300" y="170" width="400" height="60" rx="12" fill="#e4f3eb"/><text x="500" y="196" text-anchor="middle" font-size="16" stroke="none">Retrieve Hot turns and Warm states</text><text x="500" y="219" text-anchor="middle" font-size="17" font-weight="bold" stroke="none">(320)</text>
+<rect x="300" y="270" width="400" height="60" rx="12" fill="#edf2f8"/><text x="500" y="296" text-anchor="middle" font-size="16" stroke="none">Look up ranked botanical records in Cold index</text><text x="500" y="319" text-anchor="middle" font-size="17" font-weight="bold" stroke="none">(330)</text>
+<rect x="300" y="370" width="400" height="60" rx="12" fill="#f5ecd9"/><text x="500" y="396" text-anchor="middle" font-size="16" stroke="none">Compose bounded context prompt</text><text x="500" y="419" text-anchor="middle" font-size="17" font-weight="bold" stroke="none">(340)</text>
+<rect x="300" y="470" width="400" height="60" rx="12" fill="#f5ecd9"/><text x="500" y="496" text-anchor="middle" font-size="16" stroke="none">Run frozen language model and return response</text><text x="500" y="519" text-anchor="middle" font-size="17" font-weight="bold" stroke="none">(350–360)</text>
+<rect x="300" y="570" width="400" height="60" rx="12" fill="#e4f3eb"/><text x="500" y="596" text-anchor="middle" font-size="16" stroke="none">Save turn; compress eligible older turns</text><text x="500" y="619" text-anchor="middle" font-size="17" font-weight="bold" stroke="none">(370)</text>
+</g>
+<g fill="none" stroke="#263d35" stroke-width="2.5" marker-end="url(#arrow)"><path d="M500 130V170"/><path d="M500 230V270"/><path d="M500 330V370"/><path d="M500 430V470"/><path d="M500 530V570"/></g>
+</svg>

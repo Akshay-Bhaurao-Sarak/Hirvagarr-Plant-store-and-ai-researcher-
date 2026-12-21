@@ -1,0 +1,33 @@
+{
+  "Orange": {
+    "category": "Citrus fruit tree",
+    "fruit_type": "Orange",
+    "source": "init/data.js PLANT030 and utils/plant-profile.js Orange",
+    "primary_use": "fruit"
+  },
+  "Apple": {
+    "fruit_type": "Apple",
+    "source": "ultimate_plant_data.csv Apple and utils/plant-profile.js apple care",
+    "growth_limit": "Soil pH guidance differs between the care profile and master table. Check your soil before adjusting pH."
+  },
+  "Mango": {
+    "fruit_type": "Mango",
+    "growth_limit": "Avoid prolonged waterlogging.",
+    "source": "ultimate_plant_data.csv P0748"
+  },
+  "Mint": {
+    "growth_habit": "Herb",
+    "primary_use": "culinary leaves",
+    "source": "init/data.js Mint"
+  },
+  "Holy Basil / Tulsi (Rama & Krishna Ornamental)": {
+    "growth_habit": "Aromatic subshrub",
+    "primary_use": "ornamental display and culinary leaves",
+    "source": "ultimate_plant_data.csv Holy Basil and init/data.js Tulsi"
+  },
+  "Money Plant / Golden Pothos": {
+    "growth_habit": "Trailing vine",
+    "primary_use": "ornamental foliage",
+    "source": "ultimate_plant_data.csv Money Plant"
+  }
+}

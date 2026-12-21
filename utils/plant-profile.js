@@ -100,6 +100,7 @@ const produce = new Map([
 
 module.exports = function plantProfile(record) {
   const name = record.common_name || "";
+  if (name === "Apple") return appleProfile(name);
   if (record.scientific_name?.startsWith("Malus '") && name.includes("Apple")) return appleProfile(name);
   if (Object.hasOwn(crops, name)) {
     const { pictures, sources, ...facts } = crops[name];
